@@ -59,3 +59,71 @@ print(df.isnull().sum())
 #   - "Region" has 128 blanks; "Credit Score" has 91 blanks
 #   - 40 exact duplicate rows
 #   - "Employees" has an impossible value of 9999 (a placeholder someone typed)
+
+# 2. CLEAN
+# Document every decision with a comment explaining WHY.
+
+# Standardize column names: lowercase and underscores are easier to type in code
+df.columns = df.columns.str.lower().str.replace(" ", "_")
+
+# Remove duplicate rows
+# Reason: a loan appearing twice would double-count its profit or loss.
+# (Every loan_id should be unique, so we verify that right after.)
+
+before = len(df)
+df = df.drop_duplicates()
+print(f"\nDuplicates removed: {before - len(df)}")
+print("Loan IDs all unique:", df["loan_id"].is_unique)
+
+# Fix money columns: strip "$" and "," then convert to float.
+# Negatives are written "-$84,596.43"; removing "$" and "," leaves "-84596.43",
+# which converts to a negative number correctly.
+for col in ["loan_amount", "profit"]:
+    df[col] = df[col].str.replace("$", "", regex=False)
+    df[col] = df[col].str.replace(",", "", regex=False).astype(float)
+
+# KEEP negative profits
+# Reason: negative profit = money the bank lost on a defaulted loan. That is exactly
+# what Questions 1-4 are about, so deleting those rows would hide the losses.
+print("\nProfit range by loan status (negatives should only be Defaults):")
+print(df.groupby("loan_status")["profit"].agg(["min", "max"]))
+
+# Parse application_date: three formats are in the file, so try each one.
+# Anything that matches none ("TBD", "pending", "00/00/0000", "2025-13-01"...)
+# becomes NaT (missing date) instead of crashing.
+raw_dates = df["application_date"]
+parsed = pd.to_datetime(raw_dates, format="%Y-%m-%d", errors="coerce")
+parsed = parsed.combine_first(pd.to_datetime(raw_dates, format="%m/%d/%Y", errors="coerce"))
+parsed = parsed.combine_first(pd.to_datetime(raw_dates, format="%B %d %Y", errors="coerce"))
+df["application_date"] = parsed
+print("\nLoans with an unusable application date:", df["application_date"].isna().sum())
+
+# Do NOT drop rows with missing dates
+# Reason: none of my questions depend on the date, and each of these rows still
+# has a valid status, profit and credit score. Dropping them would throw away real loans.
+
+# Fix industry typos: case and spaces first, then the misspellings value_counts() shows
+df["industry"] = df["industry"].str.strip().str.title()
+print("\nIndustry values after strip/title:")
+print(df["industry"].value_counts())
+df["industry"] = df["industry"].replace({"Resturants": "Restaurants", "Constrction": "Construction"})
+print("Industries after fixing typos:", df["industry"].nunique(), "(should be 8)")
+
+# Missing region: label as "Unknown" instead of dropping
+# Reason: region is not used in my questions, and the loans' profit still counts.
+df["region"] = df["region"].fillna("Unknown")
+
+# Missing credit_score: leave blank (do NOT fill with the median)
+# Reason: credit score is the key risk variable in Questions 1, 3 and 4.
+# Filling 91 loans with an "average" score would invent data and blur the risk tiers.
+# Those loans stay in the industry analysis (Question 2), which does not use credit score.
+
+# Impossible values that describe() reveals
+# Reason: 9999 employees is a placeholder someone typed, not a real small business.
+# I set it to missing rather than deleting the loan, since its profit is still real.
+print("\nEmployees before fix (max):", df["employees"].max())
+df.loc[df["employees"] == 9999, "employees"] = pd.NA
+print("Employees after fix (max):", df["employees"].max())
+# Note: employees == 0 is kept; a sole proprietor with no staff is realistic.
+
+print("\nClean shape:", df.shape)
