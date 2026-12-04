@@ -127,3 +127,33 @@ print("Employees after fix (max):", df["employees"].max())
 # Note: employees == 0 is kept; a sole proprietor with no staff is realistic.
 
 print("\nClean shape:", df.shape)
+
+# 3. DERIVED COLUMNS
+# 1 if the loan defaulted, 0 otherwise. The average of this column = default rate.
+df["is_default"] = (df["loan_status"] == "Default").astype(int)
+
+# Credit score bands (ordered from riskiest to safest)
+bins = [0, 579, 619, 659, 699, 739, 900]
+labels = ["Below 580", "580-619", "620-659", "660-699", "700-739", "740+"]
+df["credit_band"] = pd.cut(df["credit_score"], bins=bins, labels=labels)
+
+# Split borrowers at the median credit score for Question 4
+median_score = df["credit_score"].median()
+df["score_group"] = df["credit_score"].apply(
+    lambda s: pd.NA if pd.isna(s) else ("Lower scores" if s < median_score else "Higher scores")
+)
+
+# 4. DESCRIPTIVE SUMMARY
+print("\nDescriptive stats (clean):")
+print(df.describe())
+
+total_loans = len(df)
+total_profit = df["profit"].sum()
+overall_default_rate = df["is_default"].mean()
+print(f"\nTotal loans: {total_loans:,}")
+print(f"Total portfolio profit: {money(total_profit)}")
+print(f"Overall default rate: {overall_default_rate:.1%}")
+print("\nLoan status counts:")
+print(df["loan_status"].value_counts())
+print("\nProfit by region:")
+print(df.groupby("region")["profit"].sum().sort_values(ascending=False))
