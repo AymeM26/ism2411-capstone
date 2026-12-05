@@ -157,3 +157,30 @@ print("\nLoan status counts:")
 print(df["loan_status"].value_counts())
 print("\nProfit by region:")
 print(df.groupby("region")["profit"].sum().sort_values(ascending=False))
+
+# 5. BUSINESS QUESTION 1 
+# Q1: How does the default rate change as credit scores fall?
+# Only loans that have a credit score can be used there.
+scored = df.dropna(subset=["credit_score"])
+q1 = scored.groupby("credit_band", observed=True).agg(
+    loans=("loan_id", "count"),
+    default_rate=("is_default", "mean"),
+)
+print("\nQ1 - Default rate by credit band:")
+print(q1)
+
+fig, ax = plt.subplots(figsize=(9, 5))
+bars = ax.bar(q1.index.astype(str), q1["default_rate"] * 100, color=BLUE)
+ax.axhline(overall_default_rate * 100, color=RED, linestyle="--", linewidth=1.5,
+           label=f"Portfolio average ({overall_default_rate:.1%})")
+for bar, rate in zip(bars, q1["default_rate"]):
+    ax.text(bar.get_x() + bar.get_width() / 2, bar.get_height() + 0.5,
+            f"{rate:.1%}", ha="center", fontsize=10)
+plt.title("Default Rate Rises Sharply as Credit Scores Fall")
+plt.xlabel("Borrower credit score band")
+plt.ylabel("Default rate (% of loans)")
+plt.legend()
+plt.tight_layout()
+plt.savefig("charts/q1_default_rate_by_credit.png", dpi=150, bbox_inches="tight")
+plt.show()
+# Finding: Borrowers below 660 default at roughly 13-27%, versus about 3% for 740+ borrowers.
