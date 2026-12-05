@@ -298,3 +298,8 @@ plt.show()
 # Finding: Restaurants default rate among higher-score borrowers (~12%) is higher than the
 # default rate of lower-score borrowers in Healthcare, Technology and Professional Services,
 # so the problem is the industry not just credit scores.
+
+
+# ── 9. SAVE CLEAN DATA ────────────────────────────────────────
+df.to_csv("data/clean_data.csv", index=False)
+print("\nCapstone complete. Clean data saved to data/clean_data.csv")
