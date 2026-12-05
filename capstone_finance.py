@@ -214,3 +214,49 @@ plt.tight_layout()
 plt.savefig("charts/q2_profit_by_industry.png", dpi=150, bbox_inches="tight")
 plt.show()
 # Finding: 4 of 8 industries lose money; Restaurants lose about $4.6M
+
+# 7. BUSINESS QUESTION 3
+# Q3: Do riskier borrowers pay enough extra interest to cover the losses?
+q3 = scored.groupby("credit_band", observed=True).agg(
+    loans=("loan_id", "count"),
+    avg_rate=("interest_rate", "mean"),
+    total_profit=("profit", "sum"),
+    avg_profit=("profit", "mean"),
+)
+print("\nQ3 - Interest rate and profit by credit band:")
+print(q3)
+
+fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(12, 5))
+
+ax1.bar(q3.index.astype(str), q3["avg_rate"], color=BLUE)
+for i, v in enumerate(q3["avg_rate"]):
+    ax1.text(i, v + 0.2, f"{v:.1f}%", ha="center", fontsize=10)
+ax1.margins(y=0.1)
+ax1.set_title("Riskier Borrowers DO Pay Higher Rates")
+ax1.set_xlabel("Credit score band")
+ax1.set_ylabel("Average interest rate (%)")
+ax1.tick_params(axis="x", rotation=30)
+
+colors = [RED if v < 0 else BLUE for v in q3["total_profit"]]
+ax2.bar(q3.index.astype(str), q3["total_profit"] / 1e6, color=colors)
+ax2.axhline(0, color="black", linewidth=0.8)
+for i, v in enumerate(q3["total_profit"]):
+    ax2.text(i, v / 1e6 + (0.1 if v >= 0 else -0.25), mm(v), ha="center", fontsize=10)
+ax2.margins(y=0.15)  # leave room so the value labels do not touch the edges
+ax2.set_title("...But Not Enough: Scores Under 700 Lose Money")
+ax2.set_xlabel("Credit score band")
+ax2.set_ylabel("Total profit ($ millions; negative = net loss)")
+ax2.tick_params(axis="x", rotation=30)
+
+plt.suptitle("Q3: Does Higher Interest Cover the Extra Risk?", fontsize=14)
+plt.tight_layout()
+plt.savefig("charts/q3_interest_vs_profit.png", dpi=150, bbox_inches="tight")
+plt.show()
+# Finding: Borrowers under 620 pay 13-15% interest about double the 7% paid by 740+ borrowers,
+# the bank still loses money on every band below 700.
+
+low_risk = scored[scored["credit_score"] < 700]
+high_risk_profit = low_risk["profit"].sum()
+print(f"\nQ3 - All loans with score < 700: {len(low_risk):,} loans, profit {money(high_risk_profit)}")
+print(f"Q3 - All loans with score >= 700: {len(scored) - len(low_risk):,} loans, "
+      f"profit {money(scored['profit'].sum() - high_risk_profit)}")
