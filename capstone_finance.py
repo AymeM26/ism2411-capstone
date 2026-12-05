@@ -41,145 +41,176 @@ def mm(x):
     sign = "-" if x < 0 else ""
     return f"{sign}\\${abs(x) / 1e6:,.1f}M"
 
-# # 1. LOAD
-# DATA_FILE = "data/capstone_finance.csv"
-# df = pd.read_csv(DATA_FILE)
-# print("Raw shape:", df.shape)
-# print(df.head())
-# df.info()
-# print(df.isnull().sum())
+# 1. LOAD
+DATA_FILE = "data/capstone_finance.csv"
+df = pd.read_csv(DATA_FILE)
+print("Raw shape:", df.shape)
+print(df.head())
+df.info()
+print(df.isnull().sum())
 
-# # DATA QUALITY ISSUES OBSERVED BEFORE CLEANING (M13 notes):
-# #   - Column names have spaces and capitals ("Loan Amount", "Loan Status")
-# #   - "Loan Amount" and "Profit" are text with "$" and commas; negatives look like "-$84,596.43"
-# #   - "Application Date" has blanks, junk ("TBD", "pending", "unknown", "00/00/0000",
-# #     "2025-13-01") and dates typed other ways ("03/14/2025", "March 29 2025")
-# #   - "Industry" has wrong capitals, extra spaces, and misspellings ("Resturants", "constrction")
-# #   - "Region" has 128 blanks; "Credit Score" has 91 blanks
-# #   - 40 exact duplicate rows
-# #   - "Employees" has an impossible value of 9999 (a placeholder someone typed)
+# DATA QUALITY ISSUES OBSERVED BEFORE CLEANING (M13 notes):
+#   - Column names have spaces and capitals ("Loan Amount", "Loan Status")
+#   - "Loan Amount" and "Profit" are text with "$" and commas; negatives look like "-$84,596.43"
+#   - "Application Date" has blanks, junk ("TBD", "pending", "unknown", "00/00/0000",
+#     "2025-13-01") and dates typed other ways ("03/14/2025", "March 29 2025")
+#   - "Industry" has wrong capitals, extra spaces, and misspellings ("Resturants", "constrction")
+#   - "Region" has 128 blanks; "Credit Score" has 91 blanks
+#   - 40 exact duplicate rows
+#   - "Employees" has an impossible value of 9999 (a placeholder someone typed)
 
-# # 2. CLEAN
-# # Document every decision with a comment explaining WHY.
+# 2. CLEAN
+# Document every decision with a comment explaining WHY.
 
-# # Standardize column names: lowercase and underscores are easier to type in code
-# df.columns = df.columns.str.lower().str.replace(" ", "_")
+# Standardize column names: lowercase and underscores are easier to type in code
+df.columns = df.columns.str.lower().str.replace(" ", "_")
 
-# # Remove duplicate rows
-# # Reason: a loan appearing twice would double-count its profit or loss.
-# # (Every loan_id should be unique, so we verify that right after.)
+# Remove duplicate rows
+# Reason: a loan appearing twice would double-count its profit or loss.
+# (Every loan_id should be unique, so we verify that right after.)
 
-# before = len(df)
-# df = df.drop_duplicates()
-# print(f"\nDuplicates removed: {before - len(df)}")
-# print("Loan IDs all unique:", df["loan_id"].is_unique)
+before = len(df)
+df = df.drop_duplicates()
+print(f"\nDuplicates removed: {before - len(df)}")
+print("Loan IDs all unique:", df["loan_id"].is_unique)
 
-# # Fix money columns: strip "$" and "," then convert to float.
-# # Negatives are written "-$84,596.43"; removing "$" and "," leaves "-84596.43",
-# # which converts to a negative number correctly.
-# for col in ["loan_amount", "profit"]:
-#     df[col] = df[col].str.replace("$", "", regex=False)
-#     df[col] = df[col].str.replace(",", "", regex=False).astype(float)
+# Fix money columns: strip "$" and "," then convert to float.
+# Negatives are written "-$84,596.43"; removing "$" and "," leaves "-84596.43",
+# which converts to a negative number correctly.
+for col in ["loan_amount", "profit"]:
+    df[col] = df[col].str.replace("$", "", regex=False)
+    df[col] = df[col].str.replace(",", "", regex=False).astype(float)
 
-# # KEEP negative profits
-# # Reason: negative profit = money the bank lost on a defaulted loan. That is exactly
-# # what Questions 1-4 are about, so deleting those rows would hide the losses.
-# print("\nProfit range by loan status (negatives should only be Defaults):")
-# print(df.groupby("loan_status")["profit"].agg(["min", "max"]))
+# KEEP negative profits
+# Reason: negative profit = money the bank lost on a defaulted loan. That is exactly
+# what Questions 1-4 are about, so deleting those rows would hide the losses.
+print("\nProfit range by loan status (negatives should only be Defaults):")
+print(df.groupby("loan_status")["profit"].agg(["min", "max"]))
 
-# # Parse application_date: three formats are in the file, so try each one.
-# # Anything that matches none ("TBD", "pending", "00/00/0000", "2025-13-01"...)
-# # becomes NaT (missing date) instead of crashing.
-# raw_dates = df["application_date"]
-# parsed = pd.to_datetime(raw_dates, format="%Y-%m-%d", errors="coerce")
-# parsed = parsed.combine_first(pd.to_datetime(raw_dates, format="%m/%d/%Y", errors="coerce"))
-# parsed = parsed.combine_first(pd.to_datetime(raw_dates, format="%B %d %Y", errors="coerce"))
-# df["application_date"] = parsed
-# print("\nLoans with an unusable application date:", df["application_date"].isna().sum())
+# Parse application_date: three formats are in the file, so try each one.
+# Anything that matches none ("TBD", "pending", "00/00/0000", "2025-13-01"...)
+# becomes NaT (missing date) instead of crashing.
+raw_dates = df["application_date"]
+parsed = pd.to_datetime(raw_dates, format="%Y-%m-%d", errors="coerce")
+parsed = parsed.combine_first(pd.to_datetime(raw_dates, format="%m/%d/%Y", errors="coerce"))
+parsed = parsed.combine_first(pd.to_datetime(raw_dates, format="%B %d %Y", errors="coerce"))
+df["application_date"] = parsed
+print("\nLoans with an unusable application date:", df["application_date"].isna().sum())
 
-# # Do NOT drop rows with missing dates
-# # Reason: none of my questions depend on the date, and each of these rows still
-# # has a valid status, profit and credit score. Dropping them would throw away real loans.
+# Do NOT drop rows with missing dates
+# Reason: none of my questions depend on the date, and each of these rows still
+# has a valid status, profit and credit score. Dropping them would throw away real loans.
 
-# # Fix industry typos: case and spaces first, then the misspellings value_counts() shows
-# df["industry"] = df["industry"].str.strip().str.title()
-# print("\nIndustry values after strip/title:")
-# print(df["industry"].value_counts())
-# df["industry"] = df["industry"].replace({"Resturants": "Restaurants", "Constrction": "Construction"})
-# print("Industries after fixing typos:", df["industry"].nunique(), "(should be 8)")
+# Fix industry typos: case and spaces first, then the misspellings value_counts() shows
+df["industry"] = df["industry"].str.strip().str.title()
+print("\nIndustry values after strip/title:")
+print(df["industry"].value_counts())
+df["industry"] = df["industry"].replace({"Resturants": "Restaurants", "Constrction": "Construction"})
+print("Industries after fixing typos:", df["industry"].nunique(), "(should be 8)")
 
-# # Missing region: label as "Unknown" instead of dropping
-# # Reason: region is not used in my questions, and the loans' profit still counts.
-# df["region"] = df["region"].fillna("Unknown")
+# Missing region: label as "Unknown" instead of dropping
+# Reason: region is not used in my questions, and the loans' profit still counts.
+df["region"] = df["region"].fillna("Unknown")
 
-# # Missing credit_score: leave blank (do NOT fill with the median)
-# # Reason: credit score is the key risk variable in Questions 1, 3 and 4.
-# # Filling 91 loans with an "average" score would invent data and blur the risk tiers.
-# # Those loans stay in the industry analysis (Question 2), which does not use credit score.
+# Missing credit_score: leave blank (do NOT fill with the median)
+# Reason: credit score is the key risk variable in Questions 1, 3 and 4.
+# Filling 91 loans with an "average" score would invent data and blur the risk tiers.
+# Those loans stay in the industry analysis (Question 2), which does not use credit score.
 
-# # Impossible values that describe() reveals
-# # Reason: 9999 employees is a placeholder someone typed, not a real small business.
-# # I set it to missing rather than deleting the loan, since its profit is still real.
-# print("\nEmployees before fix (max):", df["employees"].max())
-# df.loc[df["employees"] == 9999, "employees"] = pd.NA
-# print("Employees after fix (max):", df["employees"].max())
-# # Note: employees == 0 is kept; a sole proprietor with no staff is realistic.
+# Impossible values that describe() reveals
+# Reason: 9999 employees is a placeholder someone typed, not a real small business.
+# I set it to missing rather than deleting the loan, since its profit is still real.
+print("\nEmployees before fix (max):", df["employees"].max())
+df.loc[df["employees"] == 9999, "employees"] = pd.NA
+print("Employees after fix (max):", df["employees"].max())
+# Note: employees == 0 is kept; a sole proprietor with no staff is realistic.
 
-# print("\nClean shape:", df.shape)
+print("\nClean shape:", df.shape)
 
-# # 3. DERIVED COLUMNS
-# # 1 if the loan defaulted, 0 otherwise. The average of this column = default rate.
-# df["is_default"] = (df["loan_status"] == "Default").astype(int)
+# 3. DERIVED COLUMNS
+# 1 if the loan defaulted, 0 otherwise. The average of this column = default rate.
+df["is_default"] = (df["loan_status"] == "Default").astype(int)
 
-# # Credit score bands (ordered from riskiest to safest)
-# bins = [0, 579, 619, 659, 699, 739, 900]
-# labels = ["Below 580", "580-619", "620-659", "660-699", "700-739", "740+"]
-# df["credit_band"] = pd.cut(df["credit_score"], bins=bins, labels=labels)
+# Credit score bands (ordered from riskiest to safest)
+bins = [0, 579, 619, 659, 699, 739, 900]
+labels = ["Below 580", "580-619", "620-659", "660-699", "700-739", "740+"]
+df["credit_band"] = pd.cut(df["credit_score"], bins=bins, labels=labels)
 
-# # Split borrowers at the median credit score for Question 4
-# median_score = df["credit_score"].median()
-# df["score_group"] = df["credit_score"].apply(
-#     lambda s: pd.NA if pd.isna(s) else ("Lower scores" if s < median_score else "Higher scores")
-# )
+# Split borrowers at the median credit score for Question 4
+median_score = df["credit_score"].median()
+df["score_group"] = df["credit_score"].apply(
+    lambda s: pd.NA if pd.isna(s) else ("Lower scores" if s < median_score else "Higher scores")
+)
 
-# # 4. DESCRIPTIVE SUMMARY
-# print("\nDescriptive stats (clean):")
-# print(df.describe())
+# 4. DESCRIPTIVE SUMMARY
+print("\nDescriptive stats (clean):")
+print(df.describe())
 
-# total_loans = len(df)
-# total_profit = df["profit"].sum()
-# overall_default_rate = df["is_default"].mean()
-# print(f"\nTotal loans: {total_loans:,}")
-# print(f"Total portfolio profit: {money(total_profit)}")
-# print(f"Overall default rate: {overall_default_rate:.1%}")
-# print("\nLoan status counts:")
-# print(df["loan_status"].value_counts())
-# print("\nProfit by region:")
-# print(df.groupby("region")["profit"].sum().sort_values(ascending=False))
+total_loans = len(df)
+total_profit = df["profit"].sum()
+overall_default_rate = df["is_default"].mean()
+print(f"\nTotal loans: {total_loans:,}")
+print(f"Total portfolio profit: {money(total_profit)}")
+print(f"Overall default rate: {overall_default_rate:.1%}")
+print("\nLoan status counts:")
+print(df["loan_status"].value_counts())
+print("\nProfit by region:")
+print(df.groupby("region")["profit"].sum().sort_values(ascending=False))
 
-# # 5. BUSINESS QUESTION 1 
-# # Q1: How does the default rate change as credit scores fall?
-# # Only loans that have a credit score can be used there.
-# scored = df.dropna(subset=["credit_score"])
-# q1 = scored.groupby("credit_band", observed=True).agg(
-#     loans=("loan_id", "count"),
-#     default_rate=("is_default", "mean"),
-# )
-# print("\nQ1 - Default rate by credit band:")
-# print(q1)
+# 5. BUSINESS QUESTION 1 
+# Q1: How does the default rate change as credit scores fall?
+# Only loans that have a credit score can be used there.
+scored = df.dropna(subset=["credit_score"])
+q1 = scored.groupby("credit_band", observed=True).agg(
+    loans=("loan_id", "count"),
+    default_rate=("is_default", "mean"),
+)
+print("\nQ1 - Default rate by credit band:")
+print(q1)
 
-# fig, ax = plt.subplots(figsize=(9, 5))
-# bars = ax.bar(q1.index.astype(str), q1["default_rate"] * 100, color=BLUE)
-# ax.axhline(overall_default_rate * 100, color=RED, linestyle="--", linewidth=1.5,
-#            label=f"Portfolio average ({overall_default_rate:.1%})")
-# for bar, rate in zip(bars, q1["default_rate"]):
-#     ax.text(bar.get_x() + bar.get_width() / 2, bar.get_height() + 0.5,
-#             f"{rate:.1%}", ha="center", fontsize=10)
-# plt.title("Default Rate Rises Sharply as Credit Scores Fall")
-# plt.xlabel("Borrower credit score band")
-# plt.ylabel("Default rate (% of loans)")
-# plt.legend()
-# plt.tight_layout()
-# plt.savefig("charts/q1_default_rate_by_credit.png", dpi=150, bbox_inches="tight")
-# plt.show()
-# # Finding: Borrowers below 660 default at roughly 13-27%, versus about 3% for 740+ borrowers.
+fig, ax = plt.subplots(figsize=(9, 5))
+bars = ax.bar(q1.index.astype(str), q1["default_rate"] * 100, color=BLUE)
+ax.axhline(overall_default_rate * 100, color=RED, linestyle="--", linewidth=1.5,
+           label=f"Portfolio average ({overall_default_rate:.1%})")
+for bar, rate in zip(bars, q1["default_rate"]):
+    ax.text(bar.get_x() + bar.get_width() / 2, bar.get_height() + 0.5,
+            f"{rate:.1%}", ha="center", fontsize=10)
+plt.title("Default Rate Rises Sharply as Credit Scores Fall")
+plt.xlabel("Borrower credit score band")
+plt.ylabel("Default rate (% of loans)")
+plt.legend()
+plt.tight_layout()
+plt.savefig("charts/q1_default_rate_by_credit.png", dpi=150, bbox_inches="tight")
+plt.show()
+# Finding: Borrowers below 660 default at roughly 13-27%, versus about 3% for 740+ borrowers.
+
+# 6. BUSINESS QUESTION 2 
+# Q2: Which industries make the bank money, and which lose it?
+
+q2 = df.groupby("industry").agg(
+    loans=("loan_id", "count"),
+    total_profit=("profit", "sum"),
+    avg_profit=("profit", "mean"),
+    default_rate=("is_default", "mean"),
+).sort_values("total_profit")
+print("\nQ2 - Profit by industry:")
+print(q2)
+
+fig, ax = plt.subplots(figsize=(9, 5))
+colors = [RED if v < 0 else BLUE for v in q2["total_profit"]]
+bars = ax.barh(q2.index, q2["total_profit"] / 1e6, color=colors)
+ax.axvline(0, color="black", linewidth=0.8)
+for bar, v in zip(bars, q2["total_profit"]):
+    offset = 0.08 if v >= 0 else -0.08
+    ax.text(v / 1e6 + offset, bar.get_y() + bar.get_height() / 2,
+            mm(v), va="center", ha="left" if v >= 0 else "right", fontsize=10)
+worst = q2.index[0]
+best = q2.index[-1]
+plt.title(f"{worst} Lose {mm(-q2['total_profit'].iloc[0])} While {best} Earns {mm(q2['total_profit'].iloc[-1])}")
+plt.xlabel("Total profit to date ($ millions; negative = net loss)")
+plt.ylabel("Industry")
+ax.set_xlim(q2["total_profit"].min() / 1e6 - 1.2, q2["total_profit"].max() / 1e6 + 1.2)
+plt.tight_layout()
+plt.savefig("charts/q2_profit_by_industry.png", dpi=150, bbox_inches="tight")
+plt.show()
+# Finding: 4 of 8 industries lose money; Restaurants lose about $4.6M
