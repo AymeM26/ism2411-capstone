@@ -260,3 +260,41 @@ high_risk_profit = low_risk["profit"].sum()
 print(f"\nQ3 - All loans with score < 700: {len(low_risk):,} loans, profit {money(high_risk_profit)}")
 print(f"Q3 - All loans with score >= 700: {len(scored) - len(low_risk):,} loans, "
       f"profit {money(scored['profit'].sum() - high_risk_profit)}")
+
+
+# 8. BUSINESS QUESTION 4 
+# Q4: Is the Restaurant industry's poor performance just a credit-score problem,
+# or is the industry itself risky?
+# Compare default rates by industry for lower-score vs higher-score borrowers.
+
+q4 = scored.dropna(subset=["score_group"]).pivot_table(
+    index="industry", columns="score_group", values="is_default", aggfunc="mean"
+).sort_values("Higher scores", ascending=False)
+print("\nQ4 - Default rate by industry and credit group "
+      f"(split at median score {median_score:.0f}):")
+print(q4)
+print("\nAverage credit score by industry (nearly identical):")
+print(scored.groupby("industry")["credit_score"].mean().round(1))
+
+fig, ax = plt.subplots(figsize=(10, 5.5))
+x = range(len(q4))
+w = 0.38
+ax.bar([i - w / 2 for i in x], q4["Higher scores"] * 100, width=w, color=BLUE,
+       label=f"Higher scores ({median_score:.0f}+)")
+ax.bar([i + w / 2 for i in x], q4["Lower scores"] * 100, width=w, color=RED,
+       label=f"Lower scores (under {median_score:.0f})")
+for i, (hi, lo) in enumerate(zip(q4["Higher scores"], q4["Lower scores"])):
+    ax.text(i - w / 2, hi * 100 + 0.5, f"{hi:.0%}", ha="center", fontsize=9)
+    ax.text(i + w / 2, lo * 100 + 0.5, f"{lo:.0%}", ha="center", fontsize=9)
+ax.set_xticks(list(x))
+ax.set_xticklabels(q4.index, rotation=25, ha="right")
+plt.title("Restaurants Default Most, Even Among Higher-Score Borrowers")
+plt.xlabel("Industry")
+plt.ylabel("Default rate (% of loans)")
+plt.legend()
+plt.tight_layout()
+plt.savefig("charts/q4_restaurants_credit_vs_industry.png", dpi=150, bbox_inches="tight")
+plt.show()
+# Finding: Restaurants default rate among higher-score borrowers (~12%) is higher than the
+# default rate of lower-score borrowers in Healthcare, Technology and Professional Services,
+# so the problem is the industry not just credit scores.
